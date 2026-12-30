@@ -15,13 +15,9 @@ A native Pi Roam plugin that routes context compaction to a dedicated model and 
 
 ## Install
 
-From npm:
+This is the [petealbertson fork](https://github.com/petealbertson/pi-roam-compaction-model) of [Caismis’s MIT-licensed plugin](https://github.com/Caismis/pi-roam-compaction-model). It retains the original identity, `compaction.roam`, and settings schema. Use one source at a time, not both. The upstream npm package is not this fork.
 
-```sh
-pi-roam plugin install npm:pi-roam-compaction-model@0.1.0
-```
-
-Or from a local checkout:
+From a local checkout of this fork (plugin sources only, without development node_modules):
 
 ```sh
 pi-roam plugin install /path/to/pi-roam-compaction-model
@@ -63,19 +59,27 @@ Avoid running another plugin that returns a summary from Durable's `CompactionTa
 
 ## Compatibility
 
-- Pi Roam `^1.10.0`
+- Pi Roam `1.12.0` (tested target)
 - Node.js `>=26.15.1`
+
+The picker uses the public `useWorkspace` and `useSessionModels` hooks. Global's lookup sentinel is not a session admission ID. We resolve it first and show models available to new sessions there. A particular worker may have different access; authorization is still checked for each request.
+
+**Upgrade audit:** The web facet declares no private catalog remotes. For out-of-session chat models the worker still mirrors the private `worker-definitions` v1 contract and recognizes the provider refusal codes `pi.providers.not-offered` and `pi.providers.stale`. The public session definition lacks the revision needed to authorize configured models; the typed worker API is for image and classifier models. Do not drop the revision check. Recheck this adapter, provider stream dispatch and secret redaction against each new Roam version.
 
 The summary prompts and transcript serialization mirror Pi Durable 1.10.0's native implementation because neither is exported through Roam's worker API. Review them when upgrading Pi Roam.
 
 ## Develop
 
 ```sh
-npm install --ignore-scripts
+npm ci --ignore-scripts
 npm run check
 npm test
 npm run test:page
 ```
+
+The component tests use real Chromium (on PATH or set `CHROMIUM_BIN`) and a disposable test server. They stage only plugin sources and component tests so Roam does not resolve facet imports through the checkout's node_modules. No extra launcher is used by the installed plugin.
+
+The Durable harness tests use scripted providers, not external inference. For a separate live check on an authorized test installation, use a different main model, select Goa → GPT-6.1-Terra and an independent thinking level, enable manual compaction, then compact a synthetic conversation. Verify the dedicated request and a usable summary, not just completion (native fallback can also complete). Confirm the main model and its thinking level remain unchanged. Never publish credentials or transcript logs.
 
 ## License
 

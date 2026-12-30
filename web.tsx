@@ -3,7 +3,6 @@
 import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, idOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProvider, type ProviderId, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import {
 	CompressIcon,
 	ErrorLine,
@@ -13,14 +12,14 @@ import {
 	RowNote,
 	SwitchRow,
 	useAction,
-	useHeldEach,
 	useMessages,
 	useThing,
 	useThings,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { type PreferenceSectionProps, preferenceSection } from "@earendil-works/pi-roam/v1/web/preferences";
-import { ModelPicker } from "@earendil-works/pi-roam/v1/web/providers";
-import { useMemo, useState } from "react";
+import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useState } from "react";
 import {
 	type CompactionMode,
 	type CompactionReason,
@@ -31,7 +30,6 @@ import {
 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { compactionPlugin } from "./plugin.ts";
-import { ModelProviderModels } from "./provider-models.ts";
 
 export default defineFacet((_host, self) => {
 	preferenceSection(self, {
@@ -54,13 +52,11 @@ export function CompactionModelSection(_props: PreferenceSectionProps) {
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const edit = held?.can.edit;
 	const action = useAction(edit === undefined ? undefined : held);
-	const offered = useProviderModels();
 	if (list.kind === "loading" || (thing !== undefined && hold.kind === "loading"))
 		return <RowNote>{t("loading")}</RowNote>;
 	if (list.kind !== "ready" || held === undefined) return <RowNote>{t("unavailable")}</RowNote>;
 
 	const settings = held.data.settings;
-	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const update = (fields: CompactionSettingsFields) => {
 		if (edit !== undefined) void action.overlap((ctx) => edit.setFields(fields, ctx));
 	};
@@ -76,7 +72,7 @@ export function CompactionModelSection(_props: PreferenceSectionProps) {
 	};
 
 	return (
-		<div data-compaction-model-settings={compactionPlugin.name} data-compaction-models-status={offered.kind}>
+		<div data-compaction-model-settings={compactionPlugin.name}>
 			<RowNote>{t("intro")}</RowNote>
 			<RowList>
 				<PickRow<CompactionMode>
@@ -92,16 +88,10 @@ export function CompactionModelSection(_props: PreferenceSectionProps) {
 			</RowList>
 			{settings.mode === "dedicated" ? (
 				<>
-					<RowList>
-						<ModelPicker
-							addProvidersAt={PI_WORKSPACE}
-							models={models}
-							onChange={edit === undefined ? undefined : (model: ModelChoice) => update({ model })}
-							value={settings.model}
-							variant="rows"
-						/>
-					</RowList>
-					{settings.model === null ? <RowNote>{t("modelMissing")}</RowNote> : null}
+					<DedicatedPicker
+						value={settings.model}
+						onChange={edit === undefined ? undefined : (model) => update({ model })}
+					/>
 					<RowNote>{t("fallbackDescription")}</RowNote>
 					<RowNote>{t("triggersDescription")}</RowNote>
 					<RowList>
@@ -132,8 +122,6 @@ export function CompactionModelSection(_props: PreferenceSectionProps) {
 					</RowList>
 				</>
 			) : null}
-			{settings.mode === "dedicated" && offered.kind === "failed" ? <RowNote>{offered.error}</RowNote> : null}
-			{settings.mode === "dedicated" && offered.kind === "unavailable" ? <RowNote>{offered.why}</RowNote> : null}
 			<CustomThresholdBlock
 				value={withCustomThreshold(settings).customThreshold}
 				disabled={edit === undefined}
@@ -251,44 +239,42 @@ function problemOf(
 	return undefined;
 }
 
-type ProviderModels =
-	| { readonly kind: "loading" }
-	| { readonly kind: "unavailable"; readonly why: string }
-	| { readonly kind: "failed"; readonly error: string }
-	| { readonly kind: "ready"; readonly rows: readonly ProviderRows[] };
-
-const PROVIDER_READ = ["providerName", "models"] as const;
-
-/** The providers configured at Pi, not the narrower set admitted to one session's agents. */
-function useProviderModels(): ProviderModels {
+function DedicatedPicker({
+	value,
+	onChange,
+}: {
+	value: ModelChoice | null;
+	onChange: ((choice: ModelChoice) => void) | undefined;
+}) {
 	const { t } = useMessages(messages);
-	const listed = useThings(PI_WORKSPACE, { from: "here" });
-	const providers = useMemo(
-		() =>
-			listed.kind === "ready"
-				? listed.rows.filter((row) => row.letIn && !row.hidden && row.implements === ModelProvider.name)
-				: [],
-		[listed],
+	// PI_WORKSPACE is a lookup sentinel. SessionModels admission checks the actual workspace ID.
+	const root = useWorkspace(PI_WORKSPACE, ["info"]);
+	const workspace = root.kind === "ready" ? root.held.data.info.workspace : undefined;
+	const offered = useSessionModels(workspace, "new");
+	if (root.kind === "failed") return <RowNote>{root.error}</RowNote>;
+	if (root.kind === "unavailable") return <RowNote>{root.why ?? t("unavailable")}</RowNote>;
+	if (offered.kind === "loading") return <RowNote>{t("modelsLoading")}</RowNote>;
+	if (offered.kind === "failed") return <RowNote>{offered.error}</RowNote>;
+	if (offered.kind === "unavailable") return <RowNote>{offered.why}</RowNote>;
+	const empty = !offered.rows.some((row) => row.models.length > 0);
+	return (
+		<>
+			<RowList>
+				<ModelPicker
+					addProvidersAt={workspace}
+					models={offered.rows}
+					onChange={onChange}
+					value={value}
+					variant="rows"
+				/>
+			</RowList>
+			{empty ? (
+				<RowNote>{t("modelsEmpty")}</RowNote>
+			) : value === null ? (
+				<RowNote>{t("modelMissing")}</RowNote>
+			) : null}
+		</>
 	);
-	const params = useMemo(() => providers.map((provider) => ({ provider: provider.thing as ProviderId })), [providers]);
-	const holds = useHeldEach(ModelProviderModels, params, PROVIDER_READ);
-	return useMemo((): ProviderModels => {
-		if (listed.kind === "loading" || holds.some((hold) => hold.kind === "loading")) return { kind: "loading" };
-		if (listed.kind === "failed") return { kind: "failed", error: listed.error };
-		if (listed.kind === "unavailable") return { kind: "unavailable", why: t("unavailable") };
-		const rows: ProviderRows[] = [];
-		for (const [index, provider] of providers.entries()) {
-			const hold = holds[index];
-			if (hold?.kind !== "ready") continue;
-			rows.push({
-				provider: provider.thing as ProviderRows["provider"],
-				name: provider.name,
-				providerName: hold.held.data.providerName,
-				models: hold.held.data.models.rows,
-			});
-		}
-		return { kind: "ready", rows };
-	}, [listed, providers, holds, t]);
 }
 
 function ReasonRow({
