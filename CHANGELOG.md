@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.1]
+
+- Resolve Global's ID and use Pi Roam 1.12.0's public session model picker API instead of the obsolete private catalog declaration.
+- Show loading, unavailable, failure and empty states. Keep settings and native fallback unchanged.
+- Exercise selection and independent reasoning in Chromium and run compatibility checks on Node 26.15.1 in GitHub Actions.
+
 ## [0.2.0]
 
 ### Added

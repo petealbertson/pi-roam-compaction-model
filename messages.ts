@@ -12,6 +12,8 @@ const SIMPLIFIED_CHINESE = {
 	modeDescription: "跟随主模型完全不拦截 Pi 的原生压缩流程。",
 	followMain: "跟随主模型",
 	dedicated: "使用专用模型",
+	modelsLoading: "正在加载可用模型…",
+	modelsEmpty: "没有可用模型。请在模型提供商设置中检查访问权限。",
 	modelMissing: "尚未选择专用模型。压缩将继续使用当前会话的主模型。",
 	fallbackDescription: "模型不存在、认证失败、请求失败或摘要无效时，Pi 会使用当前会话的主模型重试原生压缩。",
 	triggers: "生效范围",
@@ -52,6 +54,8 @@ export const messages = compactionPlugin.messages({
 		modeDescription: "Follow main model leaves Pi's native compaction flow untouched.",
 		followMain: "Follow main model",
 		dedicated: "Use dedicated model",
+		modelsLoading: "Loading available models…",
+		modelsEmpty: "No models available. Check access in model provider settings.",
 		modelMissing: "No dedicated model is selected. Compaction will use the conversation's main model.",
 		fallbackDescription:
 			"If the model is missing, authentication fails, the request fails, or the summary is invalid, Pi retries with native compaction on the conversation's main model.",
