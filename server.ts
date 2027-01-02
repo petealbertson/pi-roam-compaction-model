@@ -9,11 +9,12 @@ import {
 	migrateStoredSettings,
 	withCustomThreshold,
 	withoutCustomThreshold,
+	withoutHandoff,
 } from "./contract.ts";
 import { compactionPlugin } from "./plugin.ts";
 
 const StoredSettings = compactionPlugin.thingValue(CompactionSettingsKind, "stored-settings", {
-	version: 2,
+	version: 3,
 	schema: CompactionSettings,
 	empty: FIRST_SETTINGS,
 	migrate: migrateStoredSettings,
@@ -23,6 +24,10 @@ export default defineFacet((host) => {
 	thingServer(host, CompactionSettingsKind, {
 		values: [StoredSettings],
 		accepts: {
+			2: {
+				state: { settings: withoutHandoff },
+				methods: { setFields: { args: (old) => ({ ...old }), result: withoutHandoff } },
+			},
 			1: {
 				state: {
 					settings: (current) => withoutCustomThreshold(current),
@@ -48,6 +53,7 @@ export default defineFacet((host) => {
 							model: next.model === null ? null : { ...next.model },
 							reasons: [...next.reasons],
 							customThreshold: next.customThreshold,
+							handoff: next.handoff,
 						};
 						return written;
 					}, ctx);

@@ -1,6 +1,14 @@
 # Compaction Model
 
-A native Pi Roam plugin that routes context compaction to a dedicated model and automatically falls back to the active conversation model when necessary.
+Pi Roam asks the active agent to write its own continuation before routine compaction. The agent can start fresh in the same conversation without a separate summary request. The transcript stays available through the history tools.
+
+## Handoff first
+
+**Settings → Compaction model → Handoff first** defaults to on at 70%, including upgrades. Turn it off for compaction only. The percentage applies to the active model window; the reminder comes earlier at 90% of a lower known automatic compaction boundary. The estimate uses the latest reported usage plus new user and tool content. A first request without usage, a sudden jump or an earlier runtime threshold can still compact first.
+
+With native Context Tools handoff available, a request-only reminder asks the agent to call `continue_fresh` alone with a concise note (up to 16,000 characters). This is a separate, model-only tool. Manual `handoff` is unchanged. Permission is checked again at execution. The new context starts with the note, not the full prior conversation. Verify uncertain facts and permissions against history. The model can miss details or decline to call the tool.
+
+One reminder per run until a successful handoff; after success, allow roughly 4,000 tokens of new work before another. A failed call in active history suppresses further reminders. Normal manual, threshold and overflow compaction settings still apply. No background agent is started.
 
 ## Features
 

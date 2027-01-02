@@ -55,11 +55,30 @@ const CompactionSettingsFieldsV1 = {
 	reasons: opt(arr(CompactionReason)),
 };
 
+const CompactionSettingsV2 = obj({
+	mode: CompactionMode,
+	model: union([ModelChoice, nul()]),
+	reasons: arr(CompactionReason),
+	customThreshold: opt(CustomThresholdSettings),
+});
+type CompactionSettingsV2 = Static<typeof CompactionSettingsV2>;
+
+const CompactionSettingsV2Fields = {
+	mode: opt(CompactionMode),
+	model: opt(union([ModelChoice, nul()])),
+	reasons: opt(arr(CompactionReason)),
+	customThreshold: opt(CustomThresholdSettings),
+};
+
+export const HandoffSettings = obj({ enabled: bool(), percent: int({ min: 1, max: 100 }) });
+export type HandoffSettings = Static<typeof HandoffSettings>;
+export const FIRST_HANDOFF: HandoffSettings = { enabled: true, percent: 70 };
 export const CompactionSettings = obj({
 	mode: CompactionMode,
 	model: union([ModelChoice, nul()]),
 	reasons: arr(CompactionReason),
 	customThreshold: opt(CustomThresholdSettings),
+	handoff: opt(HandoffSettings),
 });
 export type CompactionSettings = Static<typeof CompactionSettings>;
 
@@ -68,15 +87,20 @@ export const CompactionSettingsFields = {
 	model: opt(union([ModelChoice, nul()])),
 	reasons: opt(arr(CompactionReason)),
 	customThreshold: opt(CustomThresholdSettings),
+	handoff: opt(HandoffSettings),
 };
 export type CompactionSettingsFields = Partial<CompactionSettings>;
 
-export type ResolvedCompactionSettings = CompactionSettings & { customThreshold: CustomThresholdSettings };
+export type ResolvedCompactionSettings = CompactionSettings & {
+	handoff: HandoffSettings;
+	customThreshold: CustomThresholdSettings;
+};
 
 /** Settings with `customThreshold` filled in (older stored values leave it out). */
 export function withCustomThreshold(settings: CompactionSettings): ResolvedCompactionSettings {
 	const custom = settings.customThreshold;
 	return {
+		handoff: { ...(settings.handoff ?? FIRST_HANDOFF) },
 		mode: settings.mode,
 		model: settings.model,
 		reasons: settings.reasons,
@@ -86,11 +110,11 @@ export function withCustomThreshold(settings: CompactionSettings): ResolvedCompa
 
 /** Drops `customThreshold` for a version 1 reader. */
 export function withoutCustomThreshold(settings: CompactionSettings): CompactionSettingsV1 {
-	const { customThreshold: _omitted, ...rest } = settings;
+	const { handoff: _handoff, customThreshold: _omitted, ...rest } = settings;
 	return rest;
 }
 
-/** Migration from stored-settings version 1 (no `customThreshold` field) to version 2. */
+/** Upgrade legacy v1/v2 settings, preserving their compaction policy. */
 export function migrateStoredSettings(old: unknown, from: number): CompactionSettings {
 	if (from > 1) return withCustomThreshold(old as CompactionSettings);
 	const legacy = (old ?? {}) as Partial<CompactionSettings>;
@@ -110,6 +134,7 @@ const FIRST_SETTINGS_V1: CompactionSettingsV1 = {
 export const FIRST_SETTINGS: CompactionSettings = {
 	...FIRST_SETTINGS_V1,
 	customThreshold: { ...FIRST_CUSTOM_THRESHOLD },
+	handoff: { ...FIRST_HANDOFF },
 };
 
 const baseKind = compactionPlugin.thing("settings", {
@@ -137,7 +162,26 @@ const baseKind = compactionPlugin.thing("settings", {
  * One seeded settings value at Pi, inherited by sessions below it. Version 2 adds optional `customThreshold`; version 1
  * stays in its history (and in `accepts` on the server) so holders of older references keep working.
  */
-export const CompactionSettingsKind = baseKind.evolve(
+const v2 = baseKind.evolve(
+	(editor) =>
+		editor
+			.state("settings", CompactionSettingsV2)
+			.method("setFields", obj(CompactionSettingsV2Fields), CompactionSettingsV2),
+	{
+		input: obj({ settings: CompactionSettingsV2 }),
+		seed: {
+			name: "Compaction model",
+			input: { settings: { ...FIRST_SETTINGS_V1, customThreshold: { ...FIRST_CUSTOM_THRESHOLD } } },
+		},
+	},
+);
+
+export function withoutHandoff(settings: CompactionSettings): CompactionSettingsV2 {
+	const { handoff: _handoff, ...rest } = settings;
+	return rest;
+}
+// Version 3 adds handoff policy, preserving v1 and v2 readers.
+export const CompactionSettingsKind = v2.evolve(
 	(editor) =>
 		editor
 			.state("settings", CompactionSettings)

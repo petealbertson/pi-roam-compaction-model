@@ -17,7 +17,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { fauxAssistantMessage } from "@earendil-works/pi-roam/v1/worker";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import {
 	HarnessSettings,
 	type HeldThing,
@@ -41,7 +41,11 @@ beforeEach(async () => {
 			!source.includes("node_modules") && !source.includes(`${join(SOURCE, "test")}`) && !source.includes(".git"),
 	});
 	server = await testServer({ plugins: [root, TEST_MODEL_PROVIDER, REQUEST_CODE_FIXTURE] }, context);
-	harness = await testHarness(server, { plugins: [root, REQUEST_CODE_FIXTURE] }, context);
+	harness = await testHarness(
+		server,
+		{ plugins: [root, REQUEST_CODE_FIXTURE, join(SOURCE, "node_modules/@earendil-works/pi-roam/plugins/context")] },
+		context,
+	);
 });
 afterEach(async () => {
 	try {
@@ -305,4 +309,75 @@ it("falls back to the main model when a non-in-use dedicated model is not offere
 	const view = await conversation.context(context);
 	assert.match(JSON.stringify(view.messages), /Main model fallback summary/);
 	assert.deepEqual(store[REQUEST_LOG], []);
+});
+it("auto handoff starts fresh in the same conversation with a model-written note", async () => {
+	const { durable } = await harness.harness(context);
+	const convo = await durable.root(context);
+	const agent = await convo.agent(context);
+	assert.ok(
+		agent.tools.some((t) => t.name === "handoff"),
+		agent.tools.map((t) => t.name).join(","),
+	);
+	await setFields({ handoff: { enabled: true, percent: 10 } }, (p) => p.handoff?.percent === 10);
+	harness.respond([fauxAssistantMessage("initial response")]);
+	await harness.ask("original material", context);
+	let reminded = false;
+	harness.respond([
+		({ messages }) => {
+			reminded = JSON.stringify(messages.at(-1)).includes("Handoff-first threshold reached");
+			return fauxAssistantMessage(fauxToolCall("continue_fresh", { text: "Continue checklist at step 4." }), {
+				stopReason: "toolUse",
+			});
+		},
+		fauxAssistantMessage("continued response"),
+	]);
+	assert.equal((await harness.ask("extra input. ".repeat(5000), context)).status, "done");
+	assert.equal(reminded, true);
+	const view = await convo.context(context);
+	const content = JSON.stringify(view.messages).slice(-1500);
+	assert.match(content, /Agent-authored continuation/);
+	assert.match(content, /Continue checklist at step 4/);
+	assert.match(content, /continued response/);
+	assert.doesNotMatch(JSON.stringify(view.messages), /original material|extra input/);
+});
+it("rejects an unsolicited reset below threshold and leaves context intact", async () => {
+	const { durable } = await harness.harness(context);
+	const convo = await durable.root(context);
+	harness.respond([
+		fauxAssistantMessage(fauxToolCall("continue_fresh", { text: "unrequested" }), { stopReason: "toolUse" }),
+		fauxAssistantMessage("normal response"),
+	]);
+	assert.equal((await harness.ask("Keep this input", context)).status, "done");
+	const view = await convo.context(context);
+	assert.equal(view.head, undefined);
+	assert.match(JSON.stringify(view.messages), /Keep this input/);
+	await setFields({ handoff: { enabled: false, percent: 70 } }, (p) => p.handoff?.enabled === false);
+	harness.respond([fauxAssistantMessage("normal response")]);
+	await harness.ask("again", context);
+	const agent = await convo.agent(context);
+	assert.ok(agent.tools.some((t) => t.name === "handoff"));
+	assert.ok(!agent.tools.some((t) => t.name === "continue_fresh"));
+});
+it("does not retry a malformed handoff even on the next run", async () => {
+	await setFields({ handoff: { enabled: true, percent: 5 } }, (p) => p.handoff?.percent === 5);
+	harness.respond([fauxAssistantMessage("initial response")]);
+	await harness.ask("Original context", context);
+	const reminders: boolean[] = [];
+	harness.respond([
+		({ messages }) => {
+			reminders.push(JSON.stringify(messages.at(-1)).includes("Handoff-first threshold reached"));
+			return fauxAssistantMessage(fauxToolCall("continue_fresh", { text: " " }), { stopReason: "toolUse" });
+		},
+		({ messages }) => {
+			reminders.push(JSON.stringify(messages.at(-1)).includes("Handoff-first threshold reached"));
+			return fauxAssistantMessage("normal answer");
+		},
+		({ messages }) => {
+			reminders.push(JSON.stringify(messages.at(-1)).includes("Handoff-first threshold reached"));
+			return fauxAssistantMessage("second answer");
+		},
+	]);
+	await harness.ask("some work ".repeat(4000), context);
+	await harness.ask("follow up", context);
+	assert.deepEqual(reminders, [true, false, false]);
 });

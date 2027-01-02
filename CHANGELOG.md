@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- Prefer an active-agent handoff at 70% by default, with a switch and percentage in Settings. Existing compaction policies remain available as fallback.
+- Check live Context Tools access and scope, restrict continuation to the prompted model round, and suppress repeated attempts.
+
 ## [0.2.1]
 
 - Resolve Global's ID and use Pi Roam 1.12.0's public session model picker API instead of the obsolete private catalog declaration.

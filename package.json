@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-compaction-model",
-	"version": "0.2.1",
+	"version": "0.3.0",
 	"description": "Route context compaction to a dedicated model, with automatic fallback to the conversation's main model.",
 	"license": "MIT",
 	"repository": {
