@@ -42,13 +42,14 @@ describe("settings storage", () => {
 		});
 	});
 
-	it("migrates version 1 stored settings without customThreshold to version 2", () => {
+	it("migrates version 1 stored settings without customThreshold to version 3", () => {
 		const migrated = migrateStoredSettings({ mode: "dedicated", model: MODEL, reasons: ["manual"] }, 1);
 		assert.deepEqual(migrated, {
 			mode: "dedicated",
 			model: MODEL,
 			reasons: ["manual"],
 			customThreshold: FIRST_CUSTOM_THRESHOLD,
+			handoff: FIRST_SETTINGS.handoff,
 		});
 	});
 
@@ -81,7 +82,7 @@ describe("settings storage", () => {
 
 	it("keeps serving version 1 contract holders through history and accepts mappings", async () => {
 		const versions = CompactionSettingsKind.info.versions;
-		assert.equal(versions.length, 2);
+		assert.equal(versions.length, 3);
 		const v1 = versions[0]?.contract;
 		assert.ok(v1);
 		assert.equal(v1.version, 1);

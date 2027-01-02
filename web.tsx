@@ -57,6 +57,7 @@ export function CompactionModelSection(_props: PreferenceSectionProps) {
 	if (list.kind !== "ready" || held === undefined) return <RowNote>{t("unavailable")}</RowNote>;
 
 	const settings = held.data.settings;
+	const { handoff } = withCustomThreshold(settings);
 	const update = (fields: CompactionSettingsFields) => {
 		if (edit !== undefined) void action.overlap((ctx) => edit.setFields(fields, ctx));
 	};
@@ -127,6 +128,24 @@ export function CompactionModelSection(_props: PreferenceSectionProps) {
 				disabled={edit === undefined}
 				onSave={(customThreshold) => update({ customThreshold })}
 			/>
+			<RowList>
+				<SwitchRow
+					checked={handoff.enabled}
+					description={t("handoffInfo")}
+					disabled={edit === undefined}
+					label={t("handoff")}
+					onChange={(enabled) => update({ handoff: { ...handoff, enabled } })}
+				/>
+				{handoff.enabled && edit !== undefined ? (
+					<ThresholdNumberRow
+						field="handoff"
+						label={t("handoffPercent")}
+						description={t("handoffNote")}
+						value={handoff.percent}
+						onSave={(percent) => update({ handoff: { ...handoff, percent } })}
+					/>
+				) : null}
+			</RowList>
 			<ErrorLine text={action.error} />
 		</div>
 	);
@@ -189,7 +208,7 @@ function ThresholdNumberRow({
 	value,
 	onSave,
 }: {
-	readonly field: "tokens" | "percent";
+	readonly field: "tokens" | "percent" | "handoff";
 	readonly label: string;
 	readonly description: string;
 	readonly value: number;
@@ -227,15 +246,15 @@ function ThresholdNumberRow({
 }
 
 function problemOf(
-	field: "tokens" | "percent",
+	field: "tokens" | "percent" | "handoff",
 	raw: string,
 	t: (key: "positiveInteger" | "percentRange") => string,
 ): string | undefined {
 	const text = raw.trim();
-	if (!/^\d+$/.test(text)) return field === "percent" ? t("percentRange") : t("positiveInteger");
+	if (!/^\d+$/.test(text)) return field !== "tokens" ? t("percentRange") : t("positiveInteger");
 	const value = Number(text);
-	if (!Number.isSafeInteger(value) || value < 1) return field === "percent" ? t("percentRange") : t("positiveInteger");
-	if (field === "percent" && value > 100) return t("percentRange");
+	if (!Number.isSafeInteger(value) || value < 1) return field !== "tokens" ? t("percentRange") : t("positiveInteger");
+	if (field !== "tokens" && value > 100) return t("percentRange");
 	return undefined;
 }
 

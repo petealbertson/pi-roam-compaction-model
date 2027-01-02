@@ -67,7 +67,7 @@ it("validates and stores a threshold without a dedicated model", async () => {
 	});
 	await page.user.click(toggle);
 	await page.loaded();
-	assert.equal(page.screen.queryAllByRole("textbox").length, 0);
+	assert.equal(page.screen.queryAllByRole("textbox").length, 1);
 });
 it("is read-only without Edit", async () => {
 	const page = await settings("viewer");
@@ -103,4 +103,19 @@ it("picks a dedicated reasoning model and level from a newly added provider", as
 	assert.deepEqual(page.calls.log.findLast((c) => c.method === "setFields")?.args[0], {
 		model: { provider, model: "faux-thinking", thinking: "high" },
 	});
+});
+it("defaults to handoff first at 70%, saves edits and disables cleanly", async () => {
+	const page = await settings();
+	const toggle = page.screen.getByRole("switch", { name: /Handoff first/ });
+	assert.equal(toggle.getAttribute("aria-checked"), "true");
+	const input = page.screen.getByRole("textbox") as HTMLInputElement;
+	assert.equal(input.value, "70");
+	await page.user.click(input);
+	await page.user.keyboard("{Control>}a{/Control}65{Enter}");
+	await page.loaded();
+	assert.deepEqual(page.calls.log.findLast((c) => c.method === "setFields")?.args[0], {
+		handoff: { enabled: true, percent: 65 },
+	});
+	await page.user.click(toggle);
+	await waitFor(() => assert.equal(page.screen.queryAllByRole("textbox").length, 0));
 });

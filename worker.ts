@@ -8,6 +8,7 @@ import { CompactionTask, hook, WorkerRuntime } from "@earendil-works/pi-roam/v1/
 import {
 	againWhen,
 	HarnessSettings,
+	HeldThings,
 	type InterfaceHeld,
 	type RunSettings,
 	SessionHarness,
@@ -23,6 +24,7 @@ import {
 	FIRST_SETTINGS,
 	withCustomThreshold,
 } from "./contract.ts";
+import { contextGrant, handoffPart } from "./handoff.ts";
 import { compactionPlugin } from "./plugin.ts";
 import { contextWindowOfModel, ThresholdController } from "./threshold.ts";
 
@@ -66,13 +68,27 @@ export default defineFacet((host) => {
 			currentCustom = withCustomThreshold(settingsMember?.value ?? FIRST_SETTINGS).customThreshold;
 			thresholds.notify();
 			const currentWorkspace = workspace;
+			const automatic = handoffPart(
+				() =>
+					selected?.ref.state.value.kind === "live" &&
+					selected.ref.granted.has("read") &&
+					settingsMember &&
+					runtime.value.host.usableRegistry(HeldThings)?.value?.things.get(CompactionSettingsKind.name)?.at(-1)
+						?.ref === (selected.ref as object)
+						? withCustomThreshold(settingsMember.value)
+						: undefined,
+				() =>
+					contextGrant(
+						runtime.value.host.usableRegistry(HeldThings)?.value?.things.get("pi.context.tools")?.at(-1),
+					),
+			);
 			return {
 				description:
 					"Routes native context compaction to a dedicated model, with fallback to the conversation's main model.",
-				...(settingsMember === undefined
-					? {}
-					: { again: againWhen([settingsMember], (value) => value.customThreshold) }),
+				...(settingsMember === undefined ? {} : { again: againWhen([settingsMember], (value) => value) }),
+				tools: settingsMember?.value.handoff?.enabled === false || !settingsMember ? [] : automatic.tools,
 				hooks: [
+					...automatic.hooks,
 					hook(CompactionTask, {
 						beforeCompact: (compaction, api, context) =>
 							routeCompaction(

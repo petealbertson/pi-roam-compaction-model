@@ -3,6 +3,10 @@
 import { compactionPlugin } from "./plugin.ts";
 
 const SIMPLIFIED_CHINESE = {
+	handoff: "优先交接",
+	handoffInfo: "由当前助手编写交接说明并在同一对话中继续。保留常规压缩作为后备。",
+	handoffPercent: "交接百分比（%）",
+	handoffNote: "如果压缩阈值较低，Pi 会提前请求交接。",
 	sectionTitle: "压缩模型",
 	kindTitle: "压缩模型",
 	tickRead: "读取压缩模型设置",
@@ -45,6 +49,12 @@ const SIMPLIFIED_CHINESE = {
 
 export const messages = compactionPlugin.messages({
 	en: {
+		handoff: "Handoff first",
+		handoffInfo:
+			"Ask the active agent to write a continuation and start fresh in this conversation. Normal compaction stays available as fallback.",
+		handoffPercent: "Handoff threshold (%)",
+		handoffNote:
+			"Percentage of the active model’s context window. Pi asks earlier if a known compaction threshold needs more room.",
 		sectionTitle: "Compaction model",
 		kindTitle: "Compaction model",
 		tickRead: "Read compaction model settings",
